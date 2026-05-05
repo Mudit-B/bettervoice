@@ -62,8 +62,8 @@ GROQ_TRANSCRIPTION_MODEL=whisper-large-v3
 TRANSCRIPTION_LANGUAGE=en
 TRANSCRIPTION_PROMPT=Transcribe natural spoken English accurately. Preserve names, numbers, punctuation, and sentence boundaries.
 
-BETTERVOICE_TTS_VOICE=en-US-AriaNeural
-BETTERVOICE_TTS_RATE=-2%
+BETTERVOICE_TTS_VOICE=en-US-AvaNeural
+BETTERVOICE_TTS_RATE=+4%
 BETTERVOICE_TTS_PITCH=default
 BETTERVOICE_TTS_VOLUME=default
 ```
@@ -73,7 +73,7 @@ Notes:
 - `whisper-large-v3` is the quality-first Groq option currently used by default.
 - `whisper-large-v3-turbo` may be faster, but quality can be lower for difficult audio.
 - `TRANSCRIPTION_LANGUAGE=en` improves accuracy and latency for English videos. Change it only when the source speech is another language.
-- `BETTERVOICE_TTS_VOICE` accepts Edge neural voice short names such as `en-US-AriaNeural` or `en-US-GuyNeural`.
+- `BETTERVOICE_TTS_VOICE` accepts Edge neural voice short names such as `en-US-AvaNeural`, `en-US-EmmaNeural`, or `en-US-AndrewNeural`.
 
 ## Scripts
 
@@ -97,7 +97,7 @@ Use the default `whisper-large-v3` model, keep `TRANSCRIPTION_LANGUAGE` set corr
 
 ### Speech Feels Too Fast Or Slow
 
-The final assembly stage forces each generated clip into the original speaking window. If the source speaker talks very quickly, the replacement voice may be compressed to preserve sync. Try a slightly faster voice rate, such as:
+The final assembly stage forces each generated clip into the original speaking window. BetterVoice now groups nearby transcript fragments before generating speech so the voice has more phrase context, but very fast source speech can still sound compressed because strict sync is preserved. Try a slightly faster voice rate, such as:
 
 ```bash
 BETTERVOICE_TTS_RATE=+4%

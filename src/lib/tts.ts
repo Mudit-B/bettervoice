@@ -8,6 +8,66 @@ import { getAudioDuration } from './ffmpeg'
 import { TTS_PITCH, TTS_RATE, TTS_VOICE, TTS_VOLUME } from './config'
 
 const TTS_CONCURRENCY = 6
+const MAX_GROUPED_TEXT_CHARS = 450
+const MAX_GROUP_GAP_SECONDS = 0.45
+
+function normalizeTtsText(text: string): string {
+  return text
+    .replace(/\s+/g, ' ')
+    .replace(/\s+([,.;:!?])/g, '$1')
+    .replace(/([([{])\s+/g, '$1')
+    .trim()
+}
+
+function ensureSentenceEnding(text: string): string {
+  if (!text) return ''
+  return /[.!?…"')\]]$/.test(text) ? text : `${text}.`
+}
+
+function joinSegmentText(currentText: string, nextText: string): string {
+  if (!currentText) return nextText
+  if (!nextText) return currentText
+  return `${currentText} ${nextText}`
+}
+
+function groupTranscriptSegments(segments: TranscriptSegment[]): TranscriptSegment[] {
+  const preparedSegments = segments
+    .map((segment) => ({
+      ...segment,
+      text: normalizeTtsText(segment.text),
+    }))
+    .filter((segment) => segment.text.length > 0)
+    .sort((a, b) => a.start - b.start)
+
+  const grouped: TranscriptSegment[] = []
+
+  for (const segment of preparedSegments) {
+    const previous = grouped[grouped.length - 1]
+    if (!previous) {
+      grouped.push({ ...segment })
+      continue
+    }
+
+    const gap = segment.start - previous.end
+    const mergedText = joinSegmentText(previous.text, segment.text)
+    const canMerge =
+      gap >= 0 &&
+      gap <= MAX_GROUP_GAP_SECONDS &&
+      mergedText.length <= MAX_GROUPED_TEXT_CHARS
+
+    if (canMerge) {
+      previous.end = Math.max(previous.end, segment.end)
+      previous.text = mergedText
+    } else {
+      grouped.push({ ...segment })
+    }
+  }
+
+  return grouped.map((segment) => ({
+    ...segment,
+    text: ensureSentenceEnding(segment.text),
+  }))
+}
 
 function escapeXmlText(text: string): string {
   return text
@@ -60,7 +120,7 @@ export async function generateAllTts(
   const ttsDir = path.join(jobDir, 'tts')
   await mkdir(ttsDir, { recursive: true })
 
-  const validSegments = segments.filter((s) => s.text.trim().length > 0)
+  const validSegments = groupTranscriptSegments(segments)
   const limit = pLimit(TTS_CONCURRENCY)
   let completed = 0
 

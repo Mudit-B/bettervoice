@@ -11,10 +11,10 @@ export const TRANSCRIPTION_PROMPT =
   'Transcribe natural spoken English accurately. Preserve names, numbers, punctuation, and sentence boundaries.'
 
 export const TTS_VOICE =
-  process.env.BETTERVOICE_TTS_VOICE?.trim() || 'en-US-AriaNeural'
+  process.env.BETTERVOICE_TTS_VOICE?.trim() || 'en-US-AvaNeural'
 
 export const TTS_RATE =
-  process.env.BETTERVOICE_TTS_RATE?.trim() || '-2%'
+  process.env.BETTERVOICE_TTS_RATE?.trim() || '+4%'
 
 export const TTS_PITCH =
   process.env.BETTERVOICE_TTS_PITCH?.trim() || 'default'
