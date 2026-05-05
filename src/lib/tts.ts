@@ -20,7 +20,8 @@ function escapeXmlText(text: string): string {
 
 async function synthesizeSegment(
   segment: TranscriptSegment,
-  outputPath: string
+  outputPath: string,
+  tempDir: string
 ): Promise<boolean> {
   const tts = new MsEdgeTTS()
   const options: ProsodyOptions = {
@@ -30,9 +31,10 @@ async function synthesizeSegment(
   }
 
   try {
+    await mkdir(tempDir, { recursive: true })
     await tts.setMetadata(TTS_VOICE, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3)
     const { audioFilePath } = await tts.toFile(
-      path.dirname(outputPath),
+      tempDir,
       escapeXmlText(segment.text),
       options
     )
@@ -45,6 +47,7 @@ async function synthesizeSegment(
     return false
   } finally {
     tts.close()
+    await rm(tempDir, { recursive: true, force: true })
   }
 }
 
@@ -67,7 +70,8 @@ export async function generateAllTts(
     validSegments.map((segment, i) =>
       limit(async () => {
         const ttsPath = path.join(ttsDir, `seg_${String(i).padStart(6, '0')}.mp3`)
-        const ok = await synthesizeSegment(segment, ttsPath)
+        const tempDir = path.join(ttsDir, `work_${String(i).padStart(6, '0')}`)
+        const ok = await synthesizeSegment(segment, ttsPath, tempDir)
         completed += 1
         onProgress(completed, validSegments.length)
         return ok ? { segment, ttsPath } : null
