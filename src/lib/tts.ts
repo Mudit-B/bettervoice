@@ -1,0 +1,92 @@
+import { existsSync } from 'fs'
+import { mkdir, rename, rm } from 'fs/promises'
+import path from 'path'
+import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts'
+import type { ProsodyOptions } from 'msedge-tts'
+import type { TranscriptSegment, TtsSegmentResult } from './types'
+import { getAudioDuration } from './ffmpeg'
+import { TTS_PITCH, TTS_RATE, TTS_VOICE, TTS_VOLUME } from './config'
+
+const TTS_CONCURRENCY = 6
+
+function escapeXmlText(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;')
+}
+
+async function synthesizeSegment(
+  segment: TranscriptSegment,
+  outputPath: string
+): Promise<boolean> {
+  const tts = new MsEdgeTTS()
+  const options: ProsodyOptions = {
+    rate: TTS_RATE,
+    pitch: TTS_PITCH,
+    volume: TTS_VOLUME,
+  }
+
+  try {
+    await tts.setMetadata(TTS_VOICE, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3)
+    const { audioFilePath } = await tts.toFile(
+      path.dirname(outputPath),
+      escapeXmlText(segment.text),
+      options
+    )
+
+    await rm(outputPath, { force: true })
+    await rename(audioFilePath, outputPath)
+    return true
+  } catch (err) {
+    console.warn(`[tts] skipped segment ${segment.id}:`, err)
+    return false
+  } finally {
+    tts.close()
+  }
+}
+
+export async function generateAllTts(
+  segments: TranscriptSegment[],
+  jobDir: string,
+  onProgress: (done: number, total: number) => void
+): Promise<TtsSegmentResult[]> {
+  const { default: pLimit } = await import('p-limit')
+  const ttsDir = path.join(jobDir, 'tts')
+  await mkdir(ttsDir, { recursive: true })
+
+  const validSegments = segments.filter((s) => s.text.trim().length > 0)
+  const limit = pLimit(TTS_CONCURRENCY)
+  let completed = 0
+
+  onProgress(0, validSegments.length)
+
+  const generated = await Promise.all(
+    validSegments.map((segment, i) =>
+      limit(async () => {
+        const ttsPath = path.join(ttsDir, `seg_${String(i).padStart(6, '0')}.mp3`)
+        const ok = await synthesizeSegment(segment, ttsPath)
+        completed += 1
+        onProgress(completed, validSegments.length)
+        return ok ? { segment, ttsPath } : null
+      })
+    )
+  )
+
+  const results: TtsSegmentResult[] = []
+  for (const item of generated) {
+    if (!item || !existsSync(item.ttsPath)) continue
+    const ttsDuration = await getAudioDuration(item.ttsPath)
+    if (ttsDuration > 0) {
+      results.push({ ...item, ttsDuration })
+    }
+  }
+
+  if (results.length === 0) {
+    throw new Error('Speech generation failed for every transcript segment.')
+  }
+
+  return results
+}
