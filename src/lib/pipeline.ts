@@ -56,7 +56,10 @@ export async function startProcessingJob(
     update({ stage: 'assembling_audio', percent: 70, message: 'Assembling synced audio track...' })
 
     // Stage 4: Assemble audio with timing sync
-    const finalAudioPath = await assembleAudioTrack(ttsResults, totalDuration, jobDir)
+    const finalAudioPath = await assembleAudioTrack(ttsResults, totalDuration, jobDir, (done, total) => {
+      const pct = 70 + Math.round((done / total) * 15)
+      update({ percent: pct, message: `Assembling audio window ${done} of ${total}...` })
+    })
 
     update({ stage: 'merging_video', percent: 85, message: 'Merging audio into video...' })
 
